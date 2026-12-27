@@ -6,6 +6,10 @@ import java.util.UUID;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.MinecraftServer;
@@ -15,7 +19,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.phys.Vec3;
 
 public class HandHold implements ModInitializer {
-    private static final double SLACK = 2.0;   // free walking distance
+    private static final double SLACK = 1.4;   // free walking distance
     private static final double BREAK = 12.0;  // grip breaks past this
     private static final int HANDS = 2;
 
@@ -24,6 +28,7 @@ public class HandHold implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        PayloadTypeRegistry.clientboundPlay().register(SyncPayload.TYPE, SyncPayload.CODEC);
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (!(player instanceof ServerPlayer leader) || !(entity instanceof ServerPlayer target)
                     || hand != InteractionHand.MAIN_HAND || leader.isSpectator()
@@ -68,6 +73,24 @@ public class HandHold implements ModInitializer {
             if (distance > SLACK) pull(follower, leader, distance);
             return false;
         });
+        if (server.getTickCount() % 4 == 0) sync(server);
+    }
+
+    // tell everyone who is holding whom, so their game can pose the arms
+    private void sync(MinecraftServer server) {
+        List<Integer> pairs = new ArrayList<>();
+        held.forEach((followerId, leaderId) -> {
+            ServerPlayer follower = server.getPlayerList().getPlayer(followerId);
+            ServerPlayer leader = server.getPlayerList().getPlayer(leaderId);
+            if (follower != null && leader != null) {
+                pairs.add(leader.getId());
+                pairs.add(follower.getId());
+            }
+        });
+        SyncPayload payload = new SyncPayload(pairs);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (ServerPlayNetworking.canSend(p, SyncPayload.TYPE)) ServerPlayNetworking.send(p, payload);
+        }
     }
 
     private static void pull(ServerPlayer follower, ServerPlayer leader, double distance) {
