@@ -1,6 +1,8 @@
 package handhold;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.api.ModInitializer;
@@ -8,14 +10,14 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.phys.Vec3;
 
 public class HandHold implements ModInitializer {
@@ -25,6 +27,8 @@ public class HandHold implements ModInitializer {
 
     // key = player being led, value = player leading them
     private final Map<UUID, UUID> held = new HashMap<>();
+    // when each player last hopped
+    private static final Map<UUID, Long> HOPS = new HashMap<>();
 
     @Override
     public void onInitialize() {
@@ -74,9 +78,9 @@ public class HandHold implements ModInitializer {
                 pull(follower, leader, distance);
                 var keys = follower.getLastClientInput();
                 boolean walking = keys.forward() || keys.backward() || keys.left() || keys.right();
+                // dragging dead weight slows the leader down
                 if (!walking && distance > SLACK + 0.3) {
-                    leader.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                            net.minecraft.world.effect.MobEffects.SLOWNESS, 10, 1, false, false, false));
+                    leader.addEffect(new MobEffectInstance(MobEffects.SLOWNESS, 10, 1, false, false, false));
                 }
             }
             return false;
@@ -102,14 +106,24 @@ public class HandHold implements ModInitializer {
     }
 
     private static void pull(ServerPlayer follower, ServerPlayer leader, double distance) {
+        boolean water = follower.isInWater();
+        // never tug someone mid-air, or they get launched
+        if (!follower.onGround() && !water) return;
+        long now = follower.level().getGameTime();
+        if (now - HOPS.getOrDefault(follower.getUUID(), -100L) < 15) return;
+
         Vec3 gap = leader.position().subtract(follower.position());
         double flat = gap.horizontalDistance();
         if (flat < 0.1) return;
-        double speed = Math.min((distance - SLACK) * 0.2 + 0.1, 0.6);
-        Vec3 moving = follower.getKnownMovement();
-        double y = moving.y;
-        // hop up ledges, or when stuck against something
-        if (follower.onGround() && (gap.y > 0.5 || moving.horizontalDistance() < 0.05)) y = 0.42;
+        double speed = Math.min((distance - SLACK) * 0.2 + 0.1, 0.45);
+        double y = -0.08;
+        if (water) {
+            y = gap.y > 0.5 ? 0.2 : -0.02;
+        } else if (gap.y > 0.5 || follower.horizontalCollision) {
+            y = 0.42;
+            speed = Math.max(speed, 0.25);
+            HOPS.put(follower.getUUID(), now);
+        }
         follower.setDeltaMovement(gap.x / flat * speed, y, gap.z / flat * speed);
         follower.connection.send(new ClientboundSetEntityMotionPacket(follower));
     }
