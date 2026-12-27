@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "handhold",
+  "version": "1.0.0",
+  "name": "Hand Holding",
+  "environment": "*",
+  "entrypoints": { "main": ["handhold.HandHold"] },
+  "depends": { "minecraft": "~26.4", "fabricloader": ">=0.20.1", "fabric-api": "*" }
+}
