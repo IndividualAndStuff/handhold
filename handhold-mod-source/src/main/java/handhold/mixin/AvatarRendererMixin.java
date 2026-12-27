@@ -31,7 +31,7 @@ public class AvatarRendererMixin {
             Vec3 gap = other.getPosition(partial).subtract(avatar.getPosition(partial));
             float yaw = (float) Math.toDegrees(Math.atan2(-gap.x, gap.z));
             grips.add(new HandHoldClient.Grip(Mth.wrapDegrees(yaw - state.bodyRot),
-                    (float) gap.horizontalDistance(), led));
+                    (float) gap.horizontalDistance(), (float) gap.y, led));
         }
         ((FabricRenderState) state).setData(HandHoldClient.GRIPS, grips);
     }
