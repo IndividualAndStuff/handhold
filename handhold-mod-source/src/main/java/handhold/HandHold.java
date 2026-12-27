@@ -70,7 +70,15 @@ public class HandHold implements ModInitializer {
                 tell(leader, follower, "is no longer holding");
                 return true;
             }
-            if (distance > SLACK) pull(follower, leader, distance);
+            if (distance > SLACK) {
+                pull(follower, leader, distance);
+                var keys = follower.getLastClientInput();
+                boolean walking = keys.forward() || keys.backward() || keys.left() || keys.right();
+                if (!walking && distance > SLACK + 0.3) {
+                    leader.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                            net.minecraft.world.effect.MobEffects.SLOWNESS, 10, 1, false, false, false));
+                }
+            }
             return false;
         });
         if (server.getTickCount() % 4 == 0) sync(server);
