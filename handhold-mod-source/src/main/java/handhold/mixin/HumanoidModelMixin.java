@@ -31,7 +31,7 @@ public class HumanoidModelMixin {
             if (right) rightUsed = true; else leftUsed = true;
 
             float yaw = grip.relativeYaw() * Mth.DEG_TO_RAD;
-            float raise = Mth.clamp(0.5F + (grip.distance() - 0.8F) * 0.8F, 0.5F, 1.5F);
+            float raise = Math.clamp(0.5F + (grip.distance() - 0.8F) * 0.8F, 0.5F, 1.5F);
             boolean behind = Math.abs(yaw) > Mth.HALF_PI + 0.3F;
             arm.xRot = behind ? raise : -raise;
             arm.yRot = behind ? yaw - Math.signum(yaw) * Mth.PI : yaw;
